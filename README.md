@@ -32,6 +32,10 @@ A TodoMVC that implements the official spec with the whole UI running in Rust
 compiled to WebAssembly, served by a Laravel for Rust application that owns the
 state. No UI framework, no bundler, no hand-written JavaScript.
 
+<p align="center">
+  <img src="docs/demo.gif" width="700" alt="Adding todos, completing one, reloading the page: the list comes back from SQLite">
+</p>
+
 - Todos live in SQLite behind an HTTP API: reload the page and the list is still there.
 - The UI is `crates/client`, a `web-sys` front end built with `wasm-pack` into `public/wasm`.
 - The rules live in `crates/domain`, a pure crate compiled twice: natively into the server
