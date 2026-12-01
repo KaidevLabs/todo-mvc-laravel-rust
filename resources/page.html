@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head><meta charset="utf-8" /><title>TodoMVC</title></head>
+    <body>
+        <script type="module">
+            import init, { ok } from '/wasm/client.js'
+            await init()
+            document.body.textContent = String(ok())
+        </script>
+    </body>
+</html>

@@ -24,3 +24,6 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+[workspace]
+members = ["crates/*"]
