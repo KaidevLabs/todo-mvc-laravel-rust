@@ -931,7 +931,10 @@ name = "client"
 version = "0.1.0"
 dependencies = [
  "domain",
+ "serde",
+ "serde_json",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 
@@ -1220,6 +1223,9 @@ dependencies = [
 [[package]]
 name = "domain"
 version = "0.1.0"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "dotenvy"
@@ -2168,6 +2174,7 @@ dependencies = [
 name = "laravel-rust"
 version = "0.1.0"
 dependencies = [
+ "domain",
  "laravel-rust 0.1.4",
  "mimalloc",
  "serde",

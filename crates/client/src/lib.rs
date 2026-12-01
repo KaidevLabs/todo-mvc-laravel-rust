@@ -4,8 +4,10 @@ use domain::{Command, DomainError, Filter, List, Todo, TodoId};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::convert::FromWasmAbi;
 use wasm_bindgen::prelude::*;
+use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::{
-    Document, Element, Event, EventTarget, FocusEvent, HtmlInputElement, KeyboardEvent, MouseEvent, NodeList, Window,
+    Document, Element, Event, EventTarget, FocusEvent, Headers, HtmlInputElement, KeyboardEvent, MouseEvent, NodeList,
+    Request, RequestInit, Response, Window,
 };
 
 thread_local! {
@@ -14,6 +16,7 @@ thread_local! {
 
 struct Ui {
     list: List,
+    synced: List,
     filter: Filter,
     editing: Option<TodoId>,
 }
@@ -22,6 +25,7 @@ impl Ui {
     fn new() -> Self {
         Self {
             list: List::new(),
+            synced: List::new(),
             filter: Filter::All,
             editing: None,
         }
@@ -47,7 +51,10 @@ pub fn start() -> Result<(), JsValue> {
     listen::<Event, _>(&window, "hashchange", |_| handle_hashchange())?;
 
     set_filter(filter_from_hash(&window.location().hash()?));
-    render()
+    render()?;
+    spawn_local(load());
+
+    Ok(())
 }
 
 fn handle_click(event: MouseEvent) -> Result<(), JsValue> {
@@ -396,9 +403,127 @@ fn set_editing(editing: Option<TodoId>) {
 }
 
 fn dispatch(command: Command) -> Result<(), DomainError> {
-    UI.with(|ui| ui.borrow_mut().list.apply(command))
+    UI.with(|ui| ui.borrow_mut().list.apply(command.clone()))?;
+    spawn_local(sync(command));
+
+    Ok(())
 }
 
 fn domain_error(error: DomainError) -> JsValue {
     JsValue::from_str(&error.to_string())
+}
+
+async fn load() {
+    match get_list().await {
+        Ok(list) => adopt(list),
+        Err(message) => show_error(&message),
+    }
+}
+
+async fn sync(command: Command) {
+    match send_command(&command).await {
+        Ok(list) => adopt(list),
+        Err(message) => {
+            restore();
+            show_error(&message);
+        }
+    }
+}
+
+fn adopt(list: List) {
+    UI.with(|ui| {
+        let mut ui = ui.borrow_mut();
+        ui.synced = list.clone();
+        ui.list = list;
+    });
+    redraw();
+}
+
+fn restore() {
+    UI.with(|ui| {
+        let mut ui = ui.borrow_mut();
+        ui.list = ui.synced.clone();
+    });
+    redraw();
+}
+
+fn redraw() {
+    if let Err(error) = render() {
+        web_sys::console::error_1(&error);
+    }
+}
+
+fn show_error(message: &str) {
+    if let Some(window) = web_sys::window() {
+        let _ = window.alert_with_message(message);
+    }
+}
+
+async fn get_list() -> Result<List, String> {
+    let response = fetch("/api/todos", None).await?;
+
+    read_list(response).await
+}
+
+async fn send_command(command: &Command) -> Result<List, String> {
+    let body = serde_json::to_string(command).map_err(|error| error.to_string())?;
+    let response = fetch("/api/todos/commands", Some(body)).await?;
+
+    read_list(response).await
+}
+
+async fn read_list(response: Response) -> Result<List, String> {
+    let status = response.status();
+    let text = JsFuture::from(response.text().map_err(js_error)?)
+        .await
+        .map_err(js_error)?
+        .as_string()
+        .ok_or_else(|| "the response body is not text".to_string())?;
+
+    if !response.ok() {
+        return Err(error_message(&text, status));
+    }
+
+    serde_json::from_str(&text).map_err(|error| format!("invalid list from the server: {error}"))
+}
+
+#[derive(serde::Deserialize)]
+struct ApiError {
+    message: String,
+}
+
+fn error_message(text: &str, status: u16) -> String {
+    serde_json::from_str::<ApiError>(text)
+        .map(|error| error.message)
+        .unwrap_or_else(|_| format!("request failed with status {status}"))
+}
+
+async fn fetch(url: &str, body: Option<String>) -> Result<Response, String> {
+    let window = web_sys::window().ok_or_else(|| "missing window".to_string())?;
+
+    let promise = match body {
+        Some(body) => {
+            let headers = Headers::new().map_err(js_error)?;
+            headers.set("content-type", "application/json").map_err(js_error)?;
+
+            let init = RequestInit::new();
+            init.set_method("POST");
+            init.set_headers_headers(&headers);
+            init.set_body(&JsValue::from_str(&body));
+
+            let request = Request::new_with_str_and_init(url, &init).map_err(js_error)?;
+            window.fetch_with_request(&request)
+        }
+        None => window.fetch_with_str(url),
+    };
+
+    JsFuture::from(promise)
+        .await
+        .map_err(js_error)?
+        .dyn_into::<Response>()
+        .map_err(|_| "fetch did not return a response".to_string())
+}
+
+fn js_error(error: JsValue) -> String {
+    format!("{error:?}")
 }

@@ -9,7 +9,10 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 domain = { path = "../domain" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
 
 [dependencies.web-sys]
 version = "0.3"
@@ -19,6 +22,7 @@ features = [
     "Event",
     "EventTarget",
     "FocusEvent",
+    "Headers",
     "HtmlElement",
     "HtmlInputElement",
     "KeyboardEvent",
@@ -26,6 +30,9 @@ features = [
     "MouseEvent",
     "Node",
     "NodeList",
+    "Request",
+    "RequestInit",
+    "Response",
     "Window",
     "console",
 ]

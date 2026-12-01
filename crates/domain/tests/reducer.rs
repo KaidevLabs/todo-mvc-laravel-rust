@@ -1,4 +1,4 @@
-use domain::{Command, DomainError, Filter, List, MAX_TITLE_LEN, TodoId};
+use domain::{Command, DomainError, Filter, List, MAX_TITLE_LEN, Todo, TodoId};
 
 fn seeded(titles: &[&str]) -> List {
     let mut list = List::new();
@@ -207,4 +207,29 @@ fn filters_split_the_list() {
     assert_eq!(list.filtered(Filter::Completed).len(), 1);
     assert_eq!(list.filtered(Filter::Completed)[0].id, all[1]);
     assert!(list.filtered(Filter::Active).iter().all(|todo| !todo.completed));
+}
+
+#[test]
+fn hydration_keeps_ids_and_continues_after_the_highest() {
+    let mut list = List::from_todos(vec![
+        Todo {
+            id: TodoId(3),
+            title: "three".to_string(),
+            completed: true,
+        },
+        Todo {
+            id: TodoId(7),
+            title: "seven".to_string(),
+            completed: false,
+        },
+    ]);
+
+    assert_eq!(ids(&list), vec![TodoId(3), TodoId(7)]);
+
+    list.apply(Command::Add {
+        title: "next".to_string(),
+    })
+    .unwrap();
+
+    assert_eq!(ids(&list), vec![TodoId(3), TodoId(7), TodoId(8)]);
 }

@@ -1,16 +1,18 @@
 //! TodoMVC domain: the reducer shared by the WASM client and, in a later step, the server.
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct TodoId(pub i64);
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Todo {
     pub id: TodoId,
     pub title: String,
     pub completed: bool,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Command {
     Add { title: String },
     Toggle { id: TodoId },
@@ -20,7 +22,7 @@ pub enum Command {
     ClearCompleted,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Filter {
     #[default]
     All,
@@ -28,7 +30,7 @@ pub enum Filter {
     Completed,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DomainError {
     EmptyTitle,
     TitleTooLong,
@@ -49,7 +51,7 @@ impl std::error::Error for DomainError {}
 
 /// The single mutation gateway. Titles are trimmed; a blank title is rejected on `Add` and
 /// deletes the todo on `Update`; commands naming an unknown id are no-ops that still return `Ok`.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct List {
     todos: Vec<Todo>,
     next_id: i64,
@@ -58,6 +60,13 @@ pub struct List {
 impl List {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Rebuilds the list from stored rows, keeping their ids; the next id continues after the highest.
+    pub fn from_todos(todos: Vec<Todo>) -> Self {
+        let next_id = todos.iter().map(|todo| todo.id.0).max().unwrap_or(0);
+
+        Self { todos, next_id }
     }
 
     pub fn apply(&mut self, command: Command) -> Result<(), DomainError> {
