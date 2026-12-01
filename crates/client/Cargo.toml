@@ -8,4 +8,24 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+domain = { path = "../domain" }
 wasm-bindgen = "0.2"
+
+[dependencies.web-sys]
+version = "0.3"
+features = [
+    "Document",
+    "Element",
+    "Event",
+    "EventTarget",
+    "FocusEvent",
+    "HtmlElement",
+    "HtmlInputElement",
+    "KeyboardEvent",
+    "Location",
+    "MouseEvent",
+    "Node",
+    "NodeList",
+    "Window",
+    "console",
+]

@@ -5,6 +5,7 @@ This is a Laravel for Rust application whose entire frontend is Rust compiled to
 ## Project Layout
 
 - `crates/client/` — the WebAssembly frontend crate (`crate-type = ["cdylib", "rlib"]`), built with `wasm-pack` into `public/wasm/`.
+- `crates/domain/` — the pure TodoMVC reducer (`List`, `Command`, `Filter`): no `web-sys`, no `laravel`, compiles for the host and for `wasm32-unknown-unknown`.
 - `src/app.rs` — Application configuration (`Application::configure()`), migrations, auth, routing, and middleware.
 - `src/routes/` — Route definitions (`web.rs`, `api.rs`, `channels.rs`).
 - `src/http/handlers/` — Request handlers organized by resource.
