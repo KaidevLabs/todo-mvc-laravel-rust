@@ -1,5 +1,5 @@
-use laravel::inertia::{self, Page, props};
+use laravel::view::Html;
 
-pub async fn show() -> Page {
-    inertia::render("Welcome", props! { laravelVersion => laravel::VERSION })
+pub async fn show() -> Html {
+    Html::raw(include_str!("../../../resources/page.html"))
 }

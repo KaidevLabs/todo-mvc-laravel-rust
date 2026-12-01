@@ -1,34 +1,119 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+<div align="center">
 
-## About Laravel
+<a href="https://kaidev.io/">
+  <img src="https://kaidev.io/images/isotype_gradient.svg" width="42" alt="Kaidev">
+</a>
 
-Laravel for Rust is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:
+<h1 align="center">Evolve your software with purpose</h1>
 
-- [Simple, fast routing engine](https://laravel.com/rust/docs/routing).
-- Modern frontends in React or Vue with [Inertia](https://laravel.com/rust/docs/inertia).
-- Expressive [request validation](https://laravel.com/rust/docs/validation).
-- Multiple back-ends for [session](https://laravel.com/rust/docs/session) and [cache](https://laravel.com/rust/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/rust/docs/models).
-- Database agnostic [schema migrations](https://laravel.com/rust/docs/migrations).
-- [Robust background job processing](https://laravel.com/rust/docs/queues).
-- [Concurrent task management](https://laravel.com/rust/docs/tasks).
-- [Durable, fault-tolerant workflows](https://laravel.com/rust/docs/workflows).
-- [Real-time event broadcasting](https://laravel.com/rust/docs/broadcasting).
+<p>
+  <a href="https://kaidev.io/#philosophy"><img src="https://img.shields.io/badge/Philosophy-Kaizen-ea580c?style=flat-square" alt="Philosophy: Kaizen"></a>
+  <a href="https://kaidev.io/#about"><img src="https://img.shields.io/badge/Value-Technical%20excellence-16a34a?style=flat-square" alt="Value: Technical excellence"></a>
+  <a href="https://kaidev.io/#contact"><img src="https://img.shields.io/badge/Focus-Let%27s%20talk-2563eb?style=flat-square" alt="Focus: Let's talk"></a>
+</p>
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+<h3 align="center">
+  Kaidev is a software consultancy specializing in development and code refactoring.
+  Guided by Kaizen, we strengthen architecture, performance, and automation to turn
+  technical challenges into a competitive advantage.
+</h3>
 
-## Learning Laravel
+<p>
+  <a href="https://kaidev.io/">Website</a> ·
+  <a href="https://www.linkedin.com/company/kaidev/">LinkedIn</a> ·
+  <a href="https://bsky.app/profile/jpascual.kaidev.io">Bluesky</a>
+</p>
 
-Laravel for Rust has extensive and thorough [documentation](https://laravel.com/rust/docs), making it a breeze to get started with the framework. If you're new to Laravel for Rust, start with the [installation guide](https://laravel.com/rust/docs/installation).
+</div>
 
-## Code of Conduct
+# TodoMVC — Rust/WASM on Laravel for Rust
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+A TodoMVC that implements the official spec with the whole UI running in Rust
+compiled to WebAssembly, served by a Laravel for Rust application that owns the
+state. No UI framework, no bundler, no hand-written JavaScript.
 
-## Security Vulnerabilities
+- Todos live in SQLite behind an HTTP API: reload the page and the list is still there.
+- The UI is `crates/client`, a `web-sys` front end built with `wasm-pack` into `public/wasm`.
+- The rules live in `crates/domain`, a pure crate compiled twice: natively into the server
+  and to `wasm32-unknown-unknown` for the browser.
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## One domain, two compilations
+
+`crates/domain` holds `Todo`, `TodoId`, `Command`, `Filter` and `List::apply`, the only
+mutation gateway: trimming, rejecting a blank title, the length limit, editing to empty
+deleting the todo, and toggle-all/clear-completed. It has no `web-sys`, no SQL and no
+framework dependency, so it builds for both targets.
+
+The client calls `List::apply` to render optimistically and the server calls the same
+`List::apply` before persisting, which makes the server the authority. A row in `todos`
+is a storage representation, not a second model: the server hydrates a `List` with
+`List::from_todos`, applies the command, and materialises the result in a transaction.
+Because both sides compile the same crate, the compiler guarantees the two runs are the
+same code.
+
+## Layout
+
+| Path | What it is |
+|---|---|
+| `src/` | the Laravel for Rust application: `main.rs`, `app.rs`, `routes/`, `http/`, `models/`, `config/`, `console/`, `events/`, `listeners/` |
+| `crates/domain/` | the shared reducer, framework-free |
+| `crates/client/` | the TodoMVC UI in `web-sys`, compiled to wasm |
+| `resources/page.html` | the official TodoMVC markup, served by `GET /` |
+| `public/css/todomvc.css` | the official `todomvc-app-css`, vendored without npm |
+| `public/wasm/` | `wasm-pack` output (generated, not tracked) |
+| `database/migrations/` | SQLite schema, including `todos` |
+| `tests/` | HTTP feature tests |
+| `docs/arquitectura.md` | the project map and the request and click paths |
+
+## Build and run
+
+```shell
+rustup target add wasm32-unknown-unknown
+cargo install wasm-pack
+
+cp .env.example .env
+cargo run -- key:generate
+cargo run -- migrate
+
+wasm-pack build crates/client --target web --out-dir ../../public/wasm
+cargo run
+```
+
+Open http://127.0.0.1:8000. Rebuild the wasm after changing `crates/client` or
+`crates/domain`: the server serves `public/wasm` as static files and does not build it.
+
+## API
+
+- `GET /api/todos` returns the list:
+  `{"todos":[{"id":1,"title":"buy milk","completed":false}],"next_id":1}`
+- `POST /api/todos/commands` takes one command and returns the resulting list:
+
+```json
+{"Add":{"title":"buy milk"}}
+{"Toggle":{"id":1}}
+{"Update":{"id":1,"title":"buy oat milk"}}
+{"Delete":{"id":1}}
+{"ToggleAll":{"completed":true}}
+{"ClearCompleted":null}
+```
+
+A blank title is rejected with `422 {"message":"title cannot be empty"}`; a blank update
+deletes the todo. The domain decides, not the route.
+
+## Tests
+
+```shell
+cargo test            # HTTP feature tests
+cargo test -p domain  # the reducer (workspace members run separately)
+cargo fmt --check
+cargo clippy --all-targets
+```
+
+## Scope
+
+A proof of concept: one shared list, no accounts, no real-time sync between tabs. The
+point of the exercise is the storage and the shared reducer, not multi-user features.
 
 ## License
 
-Laravel for Rust is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+MIT — see [LICENSE.md](LICENSE.md).
